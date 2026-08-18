@@ -1,81 +1,99 @@
-<!DOCTYPE html>
-<html lang="en">
-<head>
-<meta charset="UTF-8">
-<meta name="viewport" content="width=device-width,initial-scale=1">
-<title>StudyAI — Class 10</title>
-<style>
-*{box-sizing:border-box}body{margin:0;font-family:Arial,sans-serif;background:#f4f6fb;color:#172033}
-header{background:#3157d5;color:#fff;padding:24px 18px;border-radius:0 0 24px 24px}
-header h1{margin:0;font-size:28px}header p{margin:6px 0 0;opacity:.9}
-main{max-width:760px;margin:auto;padding:16px}
-.card{background:#fff;border-radius:18px;padding:18px;margin:14px 0;box-shadow:0 5px 20px #00000012}
-label{display:block;font-weight:bold;margin:12px 0 6px}select,input,button{width:100%;padding:13px;border:1px solid #d5dbea;border-radius:11px;font-size:16px;background:#fff}
-button{background:#3157d5;color:#fff;border:0;font-weight:bold;margin-top:10px}
-.secondary{background:#eef2ff;color:#3157d5}.upload{border:2px dashed #9aa9d8;text-align:center;padding:20px;border-radius:14px;margin-top:8px}
-.preview{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px}.preview img{width:90px;height:90px;object-fit:cover;border-radius:10px}
-.chips{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:12px}.chips button{margin:0}
-.result{white-space:pre-wrap;line-height:1.6;background:#f8f9ff;padding:15px;border-radius:12px;min-height:100px}
-.note{font-size:13px;color:#68738a}.ok{color:#198754;font-weight:bold}
-</style>
-</head>
-<body>
-<header><h1>🎓 StudyAI</h1><p>Class 10 AI Study Assistant — Version 2</p></header>
-<main>
-<div class="card">
-<h2>📚 Select your chapter</h2>
-<label>Subject</label>
-<select id="subject">
-<option>Science</option><option>Mathematics</option><option>English</option><option>Social Science</option><option>Hindi</option>
-</select>
-<label>Chapter</label>
-<input id="chapter" placeholder="Example: Chapter 9 — Light: Reflection and Refraction">
-</div>
+import express from "express";
+import multer from "multer";
+import OpenAI from "openai";
+import fs from "fs";
+import path from "path";
+import { fileURLToPath } from "url";
 
-<div class="card">
-<h2>📷 Add chapter material</h2>
-<p class="note">Add photos of textbook pages or notes. In the full AI version, these pages will be read together.</p>
-<div class="upload">
-<input id="photos" type="file" accept="image/*,.pdf" multiple>
-<div id="count" class="note">No files selected</div>
-</div>
-<div id="preview" class="preview"></div>
-</div>
+const __dirname = path.dirname(fileURLToPath(import.meta.url));
+const app = express();
 
-<div class="card">
-<h2>🤖 What should StudyAI make?</h2>
-<div class="chips">
-<button onclick="make('Complete Notes')">📝 Complete Notes</button>
-<button onclick="make('Important Q&A')">❓ Important Q&A</button>
-<button onclick="make('MCQs')">✅ MCQs</button>
-<button onclick="make('1-Page Revision')">⚡ 1-Page Revision</button>
-<button onclick="make('Practice Test')">🧪 Practice Test</button>
-<button onclick="make('Explain Simply')">💡 Explain Simply</button>
-</div>
-</div>
+const uploadDir = path.join(__dirname, "uploads");
+fs.mkdirSync(uploadDir, { recursive: true });
 
-<div class="card">
-<h2>✨ Result</h2>
-<div id="result" class="result">Select a chapter and add its pages, then choose an option.</div>
-<p class="note">Prototype note: this interface accepts photos/PDFs, but a real AI/OCR service must be connected before the uploaded pages can actually be understood automatically.</p>
-</div>
-</main>
-<script>
-const files=document.getElementById('photos'),count=document.getElementById('count'),preview=document.getElementById('preview');
-files.addEventListener('change',()=>{
- count.textContent=files.files.length?files.files.length+" file(s) selected":"No files selected";
- preview.innerHTML="";
- [...files.files].filter(f=>f.type.startsWith("image/")).forEach(f=>{
-  const img=document.createElement("img");img.src=URL.createObjectURL(f);preview.appendChild(img);
- });
+const upload = multer({
+  dest: uploadDir,
+  limits: { files: 20, fileSize: 15 * 1024 * 1024 }
 });
-function make(task){
- const subject=document.getElementById('subject').value,chapter=document.getElementById('chapter').value.trim();
- const result=document.getElementById('result');
- if(!chapter){result.textContent="Please enter the chapter name first.";return}
- const n=files.files.length;
- result.textContent="🎓 StudyAI Request\\n\\nSubject: "+subject+"\\nChapter: "+chapter+"\\nMaterial: "+(n?n+" uploaded file(s)":"No uploaded material")+"\\nTask: "+task+"\\n\\n✅ Your request is ready.\\n\\nIn the next AI-connected version, StudyAI will read the complete uploaded chapter and generate "+task+" based on the actual content.";
-}
-</script>
-</body>
-</html>
+
+const client = new OpenAI({
+  apiKey: process.env.OPENAI_API_KEY
+});
+
+app.use(express.static(__dirname));
+
+app.post("/api/study", upload.array("files", 20), async (req, res) => {
+  try {
+    if (!process.env.OPENAI_API_KEY) {
+      return res.status(500).json({
+        error: "OPENAI_API_KEY is not configured on the server."
+      });
+    }
+
+    const { subject, chapter, task } = req.body;
+
+    if (!subject || !chapter || !task || !req.files?.length) {
+      return res.status(400).json({
+        error: "Subject, chapter, task and files are required."
+      });
+    }
+
+    const content = [{
+      type: "input_text",
+      text: `You are StudyAI, a careful Class 10 CBSE study assistant.
+
+Subject: ${subject}
+Chapter: ${chapter}
+Student request: ${task}
+
+Read ALL uploaded pages together before answering.
+Base the answer primarily on the uploaded chapter.
+Do not invent facts that are not supported by the material.
+Make the response clear, exam-focused and suitable for a Class 10 student.
+Use headings, bullets and numbered questions where useful.
+For MCQs, give four options and mark the correct answer.
+For Q&A, give concise but complete answers.
+For a test, include marks and an answer key at the end.`
+    }];
+
+    for (const f of req.files) {
+      const b64 = fs.readFileSync(f.path).toString("base64");
+
+      if (f.mimetype === "application/pdf") {
+        content.push({
+          type: "input_file",
+          filename: f.originalname,
+          file_data: `data:${f.mimetype};base64,${b64}`
+        });
+      } else if (f.mimetype.startsWith("image/")) {
+        content.push({
+          type: "input_image",
+          image_url: `data:${f.mimetype};base64,${b64}`,
+          detail: "high"
+        });
+      }
+
+      fs.unlink(f.path, () => {});
+    }
+
+    const response = await client.responses.create({
+      model: "gpt-5.6",
+      input: [{ role: "user", content }]
+    });
+
+    res.json({ result: response.output_text });
+
+  } catch (err) {
+    console.error(err);
+
+    res.status(500).json({
+      error: err.message || "AI request failed"
+    });
+  }
+});
+
+const port = process.env.PORT || 3000;
+
+app.listen(port, "0.0.0.0", () => {
+  console.log(`StudyAI running on port ${port}`);
+});

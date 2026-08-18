@@ -1,0 +1,33 @@
+<!doctype html>
+<html>
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>StudyAI V3</title>
+<style>
+body{margin:0;font-family:Arial,sans-serif;background:#f4f6fb;color:#172033}header{background:#3157d5;color:white;padding:22px;text-align:center}main{max-width:760px;margin:auto;padding:15px}.card{background:white;padding:18px;margin:14px 0;border-radius:18px;box-shadow:0 5px 20px #0001}label{display:block;font-weight:bold;margin:10px 0 5px}input,select,button{width:100%;padding:13px;border-radius:10px;border:1px solid #ccd3df;font-size:16px;box-sizing:border-box}button{background:#3157d5;color:#fff;border:0;font-weight:bold;margin-top:9px}.grid{display:grid;grid-template-columns:1fr 1fr;gap:9px}.grid button{margin:0}.files{border:2px dashed #9ba9d5;padding:15px;text-align:center;border-radius:12px}.preview{display:flex;gap:7px;flex-wrap:wrap;margin-top:10px}.preview img{width:75px;height:75px;object-fit:cover;border-radius:8px}.result{white-space:pre-wrap;line-height:1.6;background:#f8f9ff;padding:15px;border-radius:12px;min-height:120px}.muted{color:#68738a;font-size:13px}
+</style></head>
+<body><header><h1>🎓 StudyAI</h1><p>Class 10 AI Study Assistant • Version 3</p></header><main>
+<div class="card"><h2>📚 Chapter</h2>
+<label>Subject</label><select id="subject"><option>Science</option><option>Mathematics</option><option>English</option><option>Social Science</option><option>Hindi</option></select>
+<label>Chapter</label><input id="chapter" placeholder="e.g. Chapter 9 — Light: Reflection and Refraction"></div>
+<div class="card"><h2>📷 Chapter photos / PDF</h2><div class="files"><input id="files" type="file" accept="image/*,.pdf" multiple><div id="status" class="muted">Choose photos or a PDF</div></div><div id="preview" class="preview"></div></div>
+<div class="card"><h2>🤖 Generate with AI</h2><div class="grid">
+<button onclick="runAI('Complete Notes')">📝 Notes</button><button onclick="runAI('Important Questions and Answers')">❓ Q&A</button>
+<button onclick="runAI('MCQs')">✅ MCQs</button><button onclick="runAI('1-page Quick Revision')">⚡ Revision</button>
+<button onclick="runAI('Practice Test')">🧪 Test</button><button onclick="runAI('Explain Simply')">💡 Explain</button>
+</div><p class="muted">The secure server sends your chapter material to the AI. Your API key is never placed in this webpage.</p></div>
+<div class="card"><h2>✨ Result</h2><div id="result" class="result">Your AI result will appear here.</div></div>
+</main>
+<script>
+const files=document.getElementById('files'),preview=document.getElementById('preview');
+files.onchange=()=>{document.getElementById('status').textContent=files.files.length+" file(s) selected";preview.innerHTML='';[...files.files].filter(f=>f.type.startsWith('image/')).forEach(f=>{let i=document.createElement('img');i.src=URL.createObjectURL(f);preview.appendChild(i)})};
+async function runAI(task){
+ const chapter=document.getElementById('chapter').value.trim(),subject=document.getElementById('subject').value;
+ const result=document.getElementById('result');
+ if(!chapter){result.textContent='Please enter the chapter name.';return}
+ if(!files.files.length){result.textContent='Please upload at least one chapter photo or PDF.';return}
+ result.textContent='🧠 AI is reading the chapter...';
+ const fd=new FormData(); fd.append('subject',subject); fd.append('chapter',chapter); fd.append('task',task);
+ [...files.files].forEach(f=>fd.append('files',f));
+ try{const r=await fetch('/api/study',{method:'POST',body:fd});const d=await r.json();if(!r.ok)throw Error(d.error||'Request failed');result.textContent=d.result}
+ catch(e){result.textContent='Could not connect to the AI server. Check that the server is running and OPENAI_API_KEY is configured.\\n\\n'+e.message}
+}
+</script></body></html>
